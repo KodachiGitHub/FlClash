@@ -209,7 +209,7 @@ class ProxiesAction extends _$ProxiesAction {
     }
     try {
       if (ref.read(appSettingProvider).closeConnections) {
-        await _core.closeConnections();
+        await _closeAffectedConnections(groupName);
       } else {
         await _core.resetConnections();
       }
@@ -221,6 +221,30 @@ class ProxiesAction extends _$ProxiesAction {
     }
     // After the reset, which closes the probes out through the tunnel too.
     ref.read(routeTrackerProvider.notifier).markPicked();
+  }
+
+  Future<void> _closeAffectedConnections(String groupName) async {
+    if (groupName.isEmpty) {
+      return;
+    }
+    final ids = await _core.getConnectionsWith(
+      (connections) => connections
+          .where((connection) => connection.chains.contains(groupName))
+          .map((connection) => connection.id)
+          .toList(),
+    );
+    await Future.wait(
+      ids.map((id) async {
+        try {
+          await _core.closeConnection(id);
+        } catch (error) {
+          commonPrint.log(
+            'closeConnection($id) failed: $error',
+            logLevel: coreFailureLogLevel(error),
+          );
+        }
+      }),
+    );
   }
 
   Future<void> updateProvider(
